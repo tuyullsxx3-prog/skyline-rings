@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyline Rings — Golden Hour Run</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#1a2340;
+    font-family:"Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; color:#eaf6ff; }
+  #gl { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .hud { position:fixed; z-index:5; pointer-events:none; text-shadow:0 1px 3px rgba(0,0,20,.8); }
+  .panel { background:linear-gradient(160deg, rgba(8,18,38,.62), rgba(8,18,38,.38));
+    border:1px solid rgba(125,220,255,.45); border-radius:10px; padding:8px 12px;
+    box-shadow:0 4px 18px rgba(0,0,20,.35), inset 0 0 18px rgba(60,180,255,.08); backdrop-filter:blur(3px); }
+  /* compass tape */
+  #compassWrap { top:14px; left:50%; transform:translateX(-50%); text-align:center; }
+  #compass { display:block; }
+  #hdgRead { font-size:15px; font-weight:700; letter-spacing:2px; color:#ffd98a; margin-top:-2px; }
+  /* left instruments */
+  #leftHud { left:16px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:10px; }
+  .gauge .lab { font-size:10px; letter-spacing:2.5px; color:#8fd8ff; font-weight:700; }
+  .gauge .val { font-size:34px; font-weight:800; line-height:1.05; color:#fff; font-variant-numeric:tabular-nums; }
+  .gauge .unit { font-size:12px; color:#ffd98a; font-weight:700; letter-spacing:1px; }
+  #horizon { display:block; margin:2px auto 0; }
+  /* right mission */
+  #rightHud { right:16px; top:16px; text-align:right; min-width:168px; }
+  #rightHud .lab { font-size:10px; letter-spacing:2.5px; color:#8fd8ff; font-weight:700; }
+  #ringVal { font-size:30px; font-weight:800; color:#ffd98a; line-height:1.1; }
+  #timeVal, #scoreVal { font-size:19px; font-weight:700; font-variant-numeric:tabular-nums; }
+  #objective { font-size:12.5px; color:#cfeeff; margin-top:4px; max-width:210px; }
+  /* bottom left throttle */
+  #throttleWrap { left:16px; bottom:16px; width:210px; }
+  #throttleWrap .lab { font-size:10px; letter-spacing:2.5px; color:#8fd8ff; font-weight:700; display:flex; justify-content:space-between;}
+  #thrBarBg { height:14px; border-radius:7px; background:rgba(255,255,255,.14); border:1px solid rgba(125,220,255,.5); overflow:hidden; margin-top:5px;}
+  #thrBar { height:100%; width:0%; border-radius:7px;
+    background:linear-gradient(90deg,#2ea6ff,#37e0c8 55%,#ffd24d 82%,#ff7a3c); transition:width .08s linear; }
+  #gearVal { font-size:12px; font-weight:700; color:#9fe8b0; margin-top:5px; letter-spacing:1px;}
+  /* minimap */
+  #mapWrap { right:16px; bottom:16px; padding:6px; }
+  #minimap { display:block; border-radius:6px; }
+  /* centre reticle + target arrow */
+  #reticle { left:50%; top:50%; transform:translate(-50%,-50%); width:64px; height:64px; }
+  #reticle:before, #reticle:after { content:""; position:absolute; background:rgba(160,235,255,.85); box-shadow:0 0 6px rgba(80,200,255,.9); }
+  #reticle:before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%);
+    -webkit-mask:linear-gradient(#000 0 30%, transparent 30% 70%, #000 70%); mask:linear-gradient(#000 0 30%, transparent 30% 70%, #000 70%); }
+  #reticle:after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%);
+    -webkit-mask:linear-gradient(90deg,#000 0 30%, transparent 30% 70%, #000 70%); mask:linear-gradient(90deg,#000 0 30%, transparent 30% 70%, #000 70%); }
+  #reticle .dot { position:absolute; left:50%; top:50%; width:6px; height:6px; border-radius:50%;
+    background:#ffd98a; transform:translate(-50%,-50%); box-shadow:0 0 8px #ffb84d; }
+  #targetArrow { left:50%; top:calc(50% - 86px); transform:translateX(-50%); font-size:26px; color:#ffd24d;
+    text-shadow:0 0 10px rgba(255,170,40,.95), 0 2px 3px rgba(0,0,0,.7); transition:transform .1s linear; }
+  #targetDist { left:50%; top:calc(50% + 44px); transform:translateX(-50%); font-size:13px; font-weight:700;
+    letter-spacing:1.5px; color:#ffe9b0; }
+  #banner { left:50%; top:21%; transform:translateX(-50%); font-size:40px; font-weight:900; letter-spacing:3px;
+    color:#ffe9b0; text-align:center; opacity:0; transition:opacity .25s;
+    text-shadow:0 0 22px rgba(255,170,40,.8), 0 3px 6px rgba(0,0,0,.75); white-space:nowrap; }
+  #warn { left:50%; top:64%; transform:translateX(-50%); font-size:22px; font-weight:900; letter-spacing:4px;
+    color:#ff5d4d; opacity:0; text-shadow:0 0 16px rgba(255,60,40,.9), 0 2px 4px rgba(0,0,0,.8); }
+  #hint { left:50%; bottom:14px; transform:translateX(-50%); font-size:12.5px; letter-spacing:.6px;
+    color:#dff3ff; background:rgba(8,18,38,.45); padding:5px 14px; border-radius:20px;
+    border:1px solid rgba(125,220,255,.3); white-space:nowrap; }
+  /* title / end overlays */
+  .overlay { position:fixed; inset:0; z-index:10; display:flex; align-items:center; }
+  #title { background:linear-gradient(90deg, rgba(6,12,30,.78) 0%, rgba(6,12,30,.45) 46%, rgba(6,12,30,0) 72%); }
+  .card { margin-left:5vw; max-width:520px; padding:34px 38px; border-radius:18px;
+    background:linear-gradient(165deg, rgba(10,22,48,.72), rgba(10,22,48,.42));
+    border:1px solid rgba(255,205,120,.5); box-shadow:0 18px 50px rgba(0,0,10,.5); backdrop-filter:blur(5px); }
+  .kicker { font-size:12px; letter-spacing:5px; font-weight:800; color:#ffd98a; }
+  h1 { margin:6px 0 2px; font-size:56px; line-height:.98; font-weight:900; letter-spacing:1px;
+    background:linear-gradient(180deg,#fff6df,#ffc46b 70%,#ff8a4d); -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 3px 8px rgba(0,0,0,.55)); }
+  .sub { font-size:16px; color:#d8f1ff; margin:8px 0 16px; line-height:1.45; }
+  .controls { display:grid; grid-template-columns:auto 1fr; gap:5px 16px; font-size:14px; color:#eaf6ff; margin-bottom:20px; }
+  .controls b { color:#8fd8ff; font-weight:800; letter-spacing:.5px; white-space:nowrap; }
+  button { pointer-events:auto; cursor:pointer; border:0; border-radius:12px; padding:14px 34px;
+    font-size:18px; font-weight:900; letter-spacing:2px; color:#2a1602;
+    background:linear-gradient(180deg,#ffe1a0,#ffb84d 60%,#ff8a3c);
+    box-shadow:0 8px 24px rgba(255,150,50,.45), inset 0 1px 0 #fff8; }
+  button:hover { filter:brightness(1.08); }
+  #end { justify-content:center; background:rgba(6,12,30,.45); display:none; }
+  #end .card { margin:0; text-align:center; }
+  #endTitle { font-size:44px; font-weight:900; letter-spacing:2px; color:#ffe9b0; }
+  #endStats { font-size:17px; line-height:1.7; color:#eaf6ff; margin:12px 0 20px; font-variant-numeric:tabular-nums; }
+  #rankBig { font-size:84px; font-weight:900; line-height:1; color:#ffd24d;
+    text-shadow:0 0 34px rgba(255,180,50,.85), 0 4px 10px rgba(0,0,0,.7); }
+  .hidden { display:none !important; }
+  #status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Skyline Rings flight game"></canvas>
+
+<div class="hud" id="compassWrap">
+  <canvas id="compass" width="420" height="34"></canvas>
+  <div id="hdgRead">HDG 000° N</div>
+</div>
+
+<div class="hud" id="leftHud">
+  <div class="panel gauge"><div class="lab">AIRSPEED</div><span class="val" id="spdVal">0</span> <span class="unit">KT</span></div>
+  <div class="panel gauge"><div class="lab">ALTITUDE</div><span class="val" id="altVal">0</span> <span class="unit">FT</span>
+    <canvas id="horizon" width="96" height="96"></canvas></div>
+  <div class="panel gauge"><div class="lab">VERT SPEED</div><span class="val" id="vsVal" style="font-size:24px">0</span> <span class="unit">FT/M</span></div>
+</div>
+
+<div class="hud panel" id="rightHud">
+  <div class="lab">TARGET RINGS</div>
+  <div id="ringVal">0 / 8</div>
+  <div class="lab" style="margin-top:6px">TIME</div><div id="timeVal">0:00.0</div>
+  <div class="lab" style="margin-top:6px">SCORE</div><div id="scoreVal">0</div>
+  <div id="objective">Take off north, chase the golden rings.</div>
+</div>
+
+<div class="hud panel" id="throttleWrap">
+  <div class="lab"><span>THROTTLE</span><span id="thrPct">0%</span></div>
+  <div id="thrBarBg"><div id="thrBar"></div></div>
+  <div id="gearVal">● GEAR DOWN &nbsp;·&nbsp; CAM CHASE</div>
+</div>
+
+<div class="hud panel" id="mapWrap"><canvas id="minimap" width="168" height="168"></canvas></div>
+
+<div class="hud" id="reticle"><div class="dot"></div></div>
+<div class="hud" id="targetArrow">▲</div>
+<div class="hud" id="targetDist"></div>
+<div class="hud" id="banner"></div>
+<div class="hud" id="warn">⚠ STALL</div>
+<div class="hud" id="hint">W/S throttle · Mouse / ←→↑↓ fly · A/D rudder · Space brake · C camera · R restart</div>
+
+<div class="overlay" id="title">
+  <div class="card">
+    <div class="kicker">GOLDEN HOUR RUN</div>
+    <h1>SKYLINE<br>RINGS</h1>
+    <p class="sub">Lift off from the coastal runway at sunset, thread all <b>8 glowing rings</b>
+      over the city, bay and peaks — then grease the landing back home.</p>
+    <div class="controls">
+      <b>W / S</b><span>Throttle up / down</span>
+      <b>MOUSE · ←→↑↓</b><span>Bank &amp; pitch</span>
+      <b>A / D</b><span>Rudder</span>
+      <b>SPACE</b><span>Air brake</span>
+      <b>C</b><span>Chase / cockpit camera</span>
+      <b>R · P</b><span>Restart · Pause</span>
+    </div>
+    <button id="startBtn">▶ &nbsp;TAKE OFF</button>
+  </div>
+</div>
+
+<div class="overlay" id="end">
+  <div class="card">
+    <div id="endTitle">LANDED!</div>
+    <div id="rankBig">S</div>
+    <div id="endStats"></div>
+    <button id="againBtn">↻ &nbsp;FLY AGAIN (R)</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script src="./vendor/three.min.js"></script>
+<script src="./src/world.js"></script>
+<script src="./src/aircraft.js"></script>
+<script src="./src/audio.js"></script>
+<script src="./src/main.js"></script>
+</body>
+</html>
